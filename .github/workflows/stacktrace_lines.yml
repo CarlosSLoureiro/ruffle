@@ -67,8 +67,11 @@ jobs:
           cargo test --profile ci -p tests --test tests -- avm2/ 2>&1 | tee tests.log
           status=${PIPESTATUS[0]}
           if [ $status -ne 0 ]; then
-            grep -E -A 40 '^---- |assertion failed|panicked' tests.log | head -c 60000 \
-              | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}' | sed 's/^/::error title=test failures::/'
+            grep -E 'FAILED|failed|panicked|error' tests.log | head -c 20000 \
+              | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}' | sed 's/^/::error title=test failure lines::/'
+            echo
+            grep -v -E '^test .* \.\.\. ok$' tests.log | tail -c 40000 \
+              | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}' | sed 's/^/::error title=test log tail::/'
             echo
           fi
           exit $status
@@ -76,7 +79,7 @@ jobs:
       - name: Fail if any check failed
         if: steps.fmt.outcome == 'failure' || steps.clippy.outcome == 'failure' || steps.tests.outcome == 'failure'
         run: |
-          echo "fmt=${{ steps.fmt.outcome }} clippy=${{ steps.clippy.outcome }} tests=${{ steps.tests.outcome }}"
+          echo "::error title=summary::fmt=${{ steps.fmt.outcome }} clippy=${{ steps.clippy.outcome }} tests=${{ steps.tests.outcome }}"
           exit 1
 
   build-web:
