@@ -54,9 +54,13 @@ jobs:
         continue-on-error: true
         shell: bash
         run: |
-          cargo clippy -p ruffle_core --all-features --message-format=short -- -D warnings 2>&1 | tee clippy.log
-          status=${PIPESTATUS[0]}
-          grep -E '^(error|warning)|: (error|warning)' clippy.log | head -30 | sed 's/^/::error title=clippy::/'
+          set +e +o pipefail
+          cargo clippy -p ruffle_core --all-features --message-format=short -- -D warnings > clippy.log 2>&1
+          status=$?
+          cat clippy.log
+          if [ $status -ne 0 ]; then
+            grep -E 'error|warning' clippy.log | head -40 | sed 's/^/::error title=clippy::/'
+          fi
           exit $status
 
       - name: Run AVM2 conformance tests
