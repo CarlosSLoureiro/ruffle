@@ -1,0 +1,99 @@
+name: PR check (fork only)
+
+# Temporary, fork-only workflow. Lives only on ci/* branches, which are
+# "PR branch + this commit". It never goes into an upstream PR.
+
+on:
+  push:
+    branches: ['ci/**']
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  check:
+    name: fmt + clippy + AVM2 tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Install Java (asc)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt install -y $(cat .github/linux-dependencies.txt)
+
+      - name: Cache Cargo output
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "pr-check"
+
+      - name: Check formatting
+        id: fmt
+        continue-on-error: true
+        shell: bash
+        run: |
+          cargo fmt --all -- --check > fmt.diff 2>&1 && exit 0
+          head -c 60000 fmt.diff | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}' | sed 's/^/::error title=rustfmt diff::/'
+          echo
+          exit 1
+
+      - name: Clippy
+        id: clippy
+        continue-on-error: true
+        shell: bash
+        run: |
+          set +e
+          cargo clippy -p ruffle_core --all-features --tests --message-format=short -- -D warnings > clippy.log 2>&1
+          status=$?
+          cat clippy.log
+          if [ $status -ne 0 ]; then
+            grep -E 'error|warning' clippy.log | head -40 | sed 's/^/::error title=clippy::/'
+          fi
+          exit $status
+
+      # Compiles Asc tests too (default compile mode writes the generated SWFs).
+      - name: Run AVM2 conformance tests
+        id: tests
+        continue-on-error: true
+        shell: bash
+        run: |
+          cargo test --profile ci -p tests --test tests 2>&1 | tee tests.log
+          status=${PIPESTATUS[0]}
+          if [ $status -ne 0 ]; then
+            grep -v -E '^test .* \.\.\. ok$' tests.log | tail -c 40000 \
+              | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}' | sed 's/^/::error title=test log tail::/'
+            echo
+          fi
+          exit $status
+
+      # New/changed files (e.g. SWFs compiled by asc) are reported as base64
+      # annotations, readable without logging in, so they can be committed.
+      - name: Report generated files
+        if: always()
+        shell: bash
+        run: |
+          git status --porcelain --untracked-files=all -- tests | while read -r _ path; do
+            echo "::notice title=generated $path::$(base64 -w0 "$path")"
+          done
+
+      - name: Fail if any check failed
+        if: steps.fmt.outcome == 'failure' || steps.clippy.outcome == 'failure' || steps.tests.outcome == 'failure'
+        run: |
+          echo "::error title=summary::fmt=${{ steps.fmt.outcome }} clippy=${{ steps.clippy.outcome }} tests=${{ steps.tests.outcome }}"
+          exit 1
