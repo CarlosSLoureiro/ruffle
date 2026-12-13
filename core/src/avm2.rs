@@ -748,16 +748,14 @@ impl<'gc> Avm2<'gc> {
 
     /// Remembers a `LoaderInfo`, so uncaught errors from its SWF can be
     /// dispatched to its `uncaughtErrorEvents`.
-    pub fn register_loader_info(
-        &mut self,
-        mc: &Mutation<'gc>,
-        loader_info: LoaderInfoObject<'gc>,
-    ) {
+    pub fn register_loader_info(&mut self, mc: &Mutation<'gc>, loader_info: LoaderInfoObject<'gc>) {
         if self.loader_infos.len() >= self.loader_infos_prune_at {
-            self.loader_infos.retain(|weak| weak.0.upgrade(mc).is_some());
+            self.loader_infos
+                .retain(|weak| weak.0.upgrade(mc).is_some());
             self.loader_infos_prune_at = (self.loader_infos.len() * 2).max(64);
         }
-        self.loader_infos.push(LoaderInfoObjectWeak(Gc::downgrade(loader_info.0)));
+        self.loader_infos
+            .push(LoaderInfoObjectWeak(Gc::downgrade(loader_info.0)));
     }
 
     /// Finds the `LoaderInfo` of the given SWF (never the Stage's).
@@ -811,7 +809,8 @@ impl<'gc> Avm2<'gc> {
     fn parent_loader_info(loader_info: LoaderInfoObject<'gc>) -> Option<LoaderInfoObject<'gc>> {
         let loader = loader_info.loader()?;
         let root = loader.display_object().avm2_root()?;
-        root.loader_info().filter(|parent| !Gc::ptr_eq(parent.0, loader_info.0))
+        root.loader_info()
+            .filter(|parent| !Gc::ptr_eq(parent.0, loader_info.0))
     }
 
     /// Dispatches an `UncaughtErrorEvent` to `loaderInfo.uncaughtErrorEvents`
@@ -847,7 +846,12 @@ impl<'gc> Avm2<'gc> {
 
         activation.avm2().dispatching_uncaught_error = true;
         for _ in 0..MAX_UNCAUGHT_ERROR_LOADER_DEPTH {
-            events::dispatch_event(activation, loader_info.uncaught_error_events(), event, false);
+            events::dispatch_event(
+                activation,
+                loader_info.uncaught_error_events(),
+                event,
+                false,
+            );
             if event.event().is_propagation_stopped() {
                 break;
             }
