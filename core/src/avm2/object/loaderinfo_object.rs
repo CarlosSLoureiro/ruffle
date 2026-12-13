@@ -144,6 +144,9 @@ impl<'gc> LoaderInfoObject<'gc> {
             },
         ));
 
+        let mc = activation.gc();
+        activation.avm2().register_loader_info(mc, object);
+
         Ok(object)
     }
 
