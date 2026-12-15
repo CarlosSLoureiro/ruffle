@@ -5,7 +5,7 @@ name: PR check (fork only)
 
 on:
   push:
-    branches: ['ci/**']
+    branches: ['ci/**', 'test-build/**']
   workflow_dispatch:
 
 concurrency:
